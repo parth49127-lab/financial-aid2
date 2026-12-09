@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="An immersive, beginner-friendly financial literacy learning experience for WebXR headsets.">
+  <title>MoneyVerse — Financial Literacy in VR</title>
+
+  <!-- A-Frame provides WebXR/VR rendering. The experience itself is contained in this HTML file. -->
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, Arial, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #07131f; color: #eef7ff; }
+    #hud {
+      position: fixed; z-index: 10; left: 16px; top: 14px; max-width: min(460px, calc(100vw - 32px));
+      padding: 12px 15px; border: 1px solid #31516a; border-radius: 14px;
+      background: rgba(5, 19, 31, .88); backdrop-filter: blur(10px); pointer-events: none;
+    }
+    #hud strong { color: #65e0bd; letter-spacing: .04em; }
+    #hud small { display: block; margin-top: 4px; color: #c0d1df; line-height: 1.4; }
+    #help {
+      position: fixed; z-index: 10; right: 16px; top: 14px; width: min(300px, calc(100vw - 32px));
+      padding: 12px 14px; border-radius: 14px; background: rgba(5,19,31,.88);
+      border: 1px solid #31516a; color: #c9d8e5; font-size: 13px; line-height: 1.45;
+    }
+    #help b { color: #fff; }
+    #notice {
+      position: fixed; z-index: 20; left: 50%; bottom: 18px; transform: translateX(-50%);
+      width: min(620px, calc(100vw - 28px)); padding: 13px 16px; border-radius: 13px;
+      color: #eaf7ff; background: rgba(5,19,31,.94); border: 1px solid #4a718b;
+      text-align: center; font-size: 14px; display: none;
+    }
+    #notice.show { display: block; }
+    #fallback {
+      position: fixed; z-index: 11; left: 16px; bottom: 16px; max-width: min(360px, calc(100vw - 32px));
+      padding: 10px 13px; border-radius: 12px; background: rgba(5,19,31,.88);
+      border: 1px solid #31516a; color: #c9d8e5; font-size: 12px;
+    }
+    a-scene { position: fixed; inset: 0; }
+    @media (max-width: 700px) {
+      #help { top: auto; bottom: 72px; right: 10px; width: 190px; font-size: 11px; }
+      #hud { left: 10px; top: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <strong>MONEYVERSE · FINANCIAL LITERACY VR</strong>
+    <small>Explore money basics, investing, mutual funds and smart financial habits — at your own pace.</small>
+  </div>
+  <div id="help">
+    <b>How to use</b><br>
+    Headset: point your gaze/controller at a glowing button and select it.<br>
+    Desktop: use your mouse to click. Press <b>Enter VR</b> to enter immersive mode on a compatible headset.
+  </div>
+  <div id="fallback">This is an educational simulation. It does not recommend investments or connect to a broker.</div>
+  <div id="notice" role="status" aria-live="polite"></div>
+
+  <a-scene
+    background="color: #07131f"
+    renderer="colorManagement: true; physicallyCorrectLights: true"
+    vr-mode-ui="enabled: true"
+    device-orientation-permission-ui="enabled: true"
+    embedded>
+
+    <a-assets>
+      <a-mixin id="panel" geometry="primitive: plane; width: 3.35; height: 2.35"
+        material="color: #102b40; shader: standard; metalness: .12; roughness: .72"
+        class="clickable"></a-mixin>
+      <a-mixin id="btn" geometry="primitive: plane; width: 1.42; height: .38"
+        material="color: #126c68; emissive: #073b3b; emissiveIntensity: .35"
+        class="clickable"></a-mixin>
+    </a-assets>
+
+    <a-entity light="type: ambient; intensity: 1.1; color: #cce7ff"></a-entity>
+    <a-entity light="type: directional; intensity: 1.4; color: #ffffff" position="-2 5 3"></a-entity>
+    <a-sky color="#07131f"></a-sky>
+
+    <!-- Floor and subtle environment -->
+    <a-plane rotation="-90 0 0" width="80" height="80" color="#0b2030" material="roughness: 1"></a-plane>
+    <a-ring position="0 .015 0" rotation="-90 0 0" radius-inner="3.8" radius-outer="3.84" color="#1c8f86"></a-ring>
+    <a-ring position="0 .02 0" rotation="-90 0 0" radius-inner="7.8" radius-outer="7.83" color="#183d54"></a-ring>
+    <a-entity id="stars"></a-entity>
+
+    <!-- Main welcome panel -->
+    <a-entity position="0 2.1 -4.3">
+      <a-plane width="5.8" height="1.55" color="#0d293e" material="shader: standard; metalness: .2; roughness: .65"></a-plane>
+      <a-text value="WELCOME TO MONEYVERSE" align="center" color="#65e0bd" width="7.5" position="0 .42 .02"></a-text>
+      <a-text value="Your journey from money basics to informed investing" align="center" color="#f2f8fc" width="6.2" position="0 -.05 .02"></a-text>
+      <a-text value="Choose a learning station below" align="center" color="#b8ccda" width="5" position="0 -.43 .02"></a-text>
+    </a-entity>
+
+    <!-- Learning stations -->
+    <a-entity id="stations"></a-entity>
+
+    <!-- Content / lesson board -->
+    <a-entity id="lessonBoard" position="0 1.9 -3.4" visible="false">
+      <a-plane id="lessonBg" width="5.4" height="3.15" color="#102b40" material="shader: standard; metalness: .12; roughness: .7"></a-plane>
+      <a-text id="lessonTitle" value="" align="center" color="#65e0bd" width="6.4" position="0 1.25 .03"></a-text>
+      <a-text id="lessonBody" value="" align="left" color="#f2f8fc" width="5.7" wrap-count="56" line-height="52" position="-2.35 .72 .03"></a-text>
+      <a-entity id="lessonAction" position="0 -1.15 .05">
+        <a-plane class="clickable" data-action="back" width="1.5" height=".42" color="#126c68"></a-plane>
+        <a-text value="BACK TO HUB" align="center" color="#ffffff" width="3.2" position="0 -.08 .02"></a-text>
+      </a-entity>
+    </a-entity>
+
+    <!-- Quiz board -->
+    <a-entity id="quizBoard" position="0 1.9 -3.4" visible="false">
+      <a-plane width="5.4" height="3.15" color="#102b40"></a-plane>
+      <a-text value="QUICK KNOWLEDGE CHECK" align="center" color="#65e0bd" width="6.2" position="0 1.25 .03"></a-text>
+      <a-text id="quizQuestion" value="" align="center" color="#ffffff" width="5.8" wrap-count="52" position="0 .72 .03"></a-text>
+      <a-entity id="quizOptions" position="0 .05 .06"></a-entity>
+      <a-text id="quizFeedback" value="" align="center" color="#f6d98b" width="5.5" position="0 -.9 .08"></a-text>
+      <a-entity position="0 -1.22 .08">
+        <a-plane class="clickable" data-action="back" width="1.5" height=".4" color="#126c68"></a-plane>
+        <a-text value="BACK TO HUB" align="center" color="#ffffff" width="3.2" position="0 -.08 .02"></a-text>
+      </a-entity>
+    </a-entity>
+
+    <!-- Camera, gaze cursor and controller raycasters -->
+    <a-entity id="rig" position="0 0 0">
+      <a-entity camera look-controls wasd-controls position="0 1.6 0">
+        <a-entity cursor="fuse: false; rayOrigin: entity"
+          raycaster="objects: .clickable; far: 20"
+          position="0 0 -1"
+          geometry="primitive: ring; radiusInner: .008; radiusOuter: .013"
+          material="color: #65e0bd; shader: flat"></a-entity>
+      </a-entity>
+      <a-entity laser-controls="hand: right" raycaster="objects: .clickable; far: 20"
+        line="color: #65e0bd; opacity: .8"></a-entity>
+      <a-entity laser-controls="hand: left" raycaster="objects: .clickable; far: 20"
+        line="color: #65e0bd; opacity: .8"></a-entity>
+    </a-entity>
+  </a-scene>
+
+  <script>
+    const scene = document.querySelector('a-scene');
+    const stationsRoot = document.getElementById('stations');
+    const lessonBoard = document.getElementById('lessonBoard');
+    const quizBoard = document.getElementById('quizBoard');
+    const notice = document.getElementById('notice');
+
+    const lessons = [
+      {
+        id: 'basics', title: 'MONEY FOUNDATIONS', subtitle: 'Start with the essentials',
+        body: 'Money is a tool we use to exchange goods and services.\\n\\nINCOME: money you receive, such as salary or business earnings.\\n\\nEXPENSES: money you spend. A budget helps you plan where it goes.\\n\\nSAVING: setting money aside for near-term needs and emergencies.\\n\\nINVESTING: putting money into assets with the hope of future growth. Investments can lose value.'
+      },
+      {
+        id: 'stocks', title: 'UNDERSTANDING SHARES', subtitle: 'Own a small part of a company',
+        body: 'A share represents a small ownership interest in a company. When you buy a share, its price can rise or fall.\\n\\nIn India, many listed shares trade on exchanges such as NSE and BSE.\\n\\nA company’s price can be affected by its business results, competition, the economy and investor expectations.\\n\\nLearn about risk, diversification and your time horizon before investing. No share offers guaranteed returns.'
+      },
+      {
+        id: 'funds', title: 'MUTUAL FUNDS', subtitle: 'A pooled investment',
+        body: 'A mutual fund pools money from many investors and invests it according to a stated strategy. A professional fund manager or an index-based process manages the portfolio.\\n\\nEQUITY FUNDS: mainly invest in shares and can be volatile.\\n\\nDEBT FUNDS: mainly invest in fixed-income instruments and have credit and interest-rate risks.\\n\\nINDEX FUNDS: aim to track an index.\\n\\nSIP is a way to invest a fixed amount regularly; it does not remove market risk or guarantee profit.'
+      },
+      {
+        id: 'risk', title: 'RISK & DIVERSIFICATION', subtitle: 'Understand what can go wrong',
+        body: 'Risk means an investment outcome may differ from what you expect, including losing some or all of the money invested.\\n\\nDiversification means spreading investments across different assets, sectors or issuers instead of relying on one. It can reduce concentration risk, but it cannot eliminate all risk.\\n\\nYour choices should reflect your goals, time horizon, ability to handle losses and need for accessible cash.'
+      },
+      {
+        id: 'habits', title: 'SMART MONEY HABITS', subtitle: 'Build a strong financial base',
+        body: '1. Track income and spending.\\n\\n2. Make a realistic budget and review it regularly.\\n\\n3. Build an emergency reserve suited to your circumstances.\\n\\n4. Understand loans, interest rates and repayment obligations.\\n\\n5. Learn about insurance for protection against major risks.\\n\\n6. Be cautious of guaranteed-return claims, pressure tactics and unsolicited investment tips.'
+      },
+      {
+        id: 'scams', title: 'SPOT FINANCIAL SCAMS', subtitle: 'Pause, verify, protect',
+        body: 'Be careful if someone promises high or guaranteed returns, pressures you to act immediately, asks for your OTP or password, or tells you to transfer money to a personal account.\\n\\nVerify intermediaries and information through official sources such as SEBI, RBI, AMFI, NSE and BSE.\\n\\nNever share banking passwords, PINs or one-time passwords. If something feels suspicious, stop and independently verify it.'
+      }
+    ];
+
+    const stationPositions = [
+      [-3.25, 1.65, -3.5], [0, 1.65, -4.6], [3.25, 1.65, -3.5],
+      [-3.25, 1.65, 0.2], [0, 1.65, 1.2], [3.25, 1.65, 0.2]
+    ];
+
+    function makeText(parent, value, position, width, color = '#ffffff', align = 'center') {
+      const t = document.createElement('a-text');
+      t.setAttribute('value', value);
+      t.setAttribute('position', position);
+      t.setAttribute('width', width);
+      t.setAttribute('color', color);
+      t.setAttribute('align', align);
+      parent.appendChild(t);
+      return t;
+    }
+
+    lessons.forEach((lesson, index) => {
+      const p = stationPositions[index];
+      const card = document.createElement('a-entity');
+      card.setAttribute('position', p.join(' '));
+      card.setAttribute('rotation', `0 ${index < 3 ? (index - 1) * -18 : (index - 4) * -18} 0`);
+
+      const bg = document.createElement('a-plane');
+      bg.setAttribute('width', '2.55');
+      bg.setAttribute('height', '1.65');
+      bg.setAttribute('color', index % 2 ? '#123b50' : '#123d43');
+      bg.setAttribute('material', 'shader: standard; metalness: .18; roughness: .65');
+      bg.classList.add('clickable');
+      bg.dataset.lesson = lesson.id;
+      card.appendChild(bg);
+
+      makeText(card, lesson.title, '0 .36 .025', 2.8, '#65e0bd');
+      makeText(card, lesson.subtitle, '0 -.02 .025', 2.35, '#edf7ff');
+      const button = document.createElement('a-plane');
+      button.setAttribute('position', '0 -.48 .04');
+      button.setAttribute('width', '1.25');
+      button.setAttribute('height', '.3');
+      button.setAttribute('color', '#14766e');
+      button.classList.add('clickable');
+      button.dataset.lesson = lesson.id;
+      card.appendChild(button);
+      makeText(card, 'OPEN LESSON', '0 -.55 .07', 2.2, '#ffffff');
+      stationsRoot.appendChild(card);
+    });
+
+    // Add decorative floating financial symbols.
+    const symbols = ['₹', '％', '＋', '↗', '◎', '◇'];
+    for (let i = 0; i < 22; i++) {
+      const e = document.createElement('a-text');
+      e.setAttribute('value', symbols[i % symbols.length]);
+      e.setAttribute('position', `${Math.sin(i * 2.4) * 8} ${1 + (i % 5) * .65} ${-7 + Math.cos(i * 1.7) * 7}`);
+      e.setAttribute('color', i % 2 ? '#245b70' : '#28796f');
+      e.setAttribute('opacity', '.65');
+      e.setAttribute('width', '2');
+      document.getElementById('stars').appendChild(e);
+    }
+
+    function showNotice(message) {
+      notice.textContent = message;
+      notice.classList.add('show');
+      clearTimeout(showNotice.timer);
+      showNotice.timer = setTimeout(() => notice.classList.remove('show'), 3400);
+    }
+
+    function openLesson(id) {
+      const lesson = lessons.find(x => x.id === id);
+      if (!lesson) return;
+      lessonBoard.setAttribute('visible', 'true');
+      quizBoard.setAttribute('visible', 'false');
+      document.getElementById('lessonTitle').setAttribute('value', lesson.title);
+      document.getElementById('lessonBody').setAttribute('value', lesson.body);
+      stationsRoot.setAttribute('visible', 'false');
+      document.querySelector('[position="0 2.1 -4.3"]').setAttribute('visible', 'false');
+      showNotice('Lesson opened: ' + lesson.title);
+    }
+
+    function backToHub() {
+      lessonBoard.setAttribute('visible', 'false');
+      quizBoard.setAttribute('visible', 'false');
+      stationsRoot.setAttribute('visible', 'true');
+      document.querySelector('[position="0 2.1 -4.3"]').setAttribute('visible', 'true');
+    }
+
+    const quiz = {
+      question: 'What does diversification generally help reduce?',
+      options: ['Concentration risk', 'All investment risk', 'The chance of every loss'],
+      answer: 0,
+      explanation: 'Correct: diversification can reduce concentration risk, but it cannot eliminate all investment risk.'
+    };
+
+    function openQuiz() {
+      lessonBoard.setAttribute('visible', 'false');
+      quizBoard.setAttribute('visible', 'true');
+      stationsRoot.setAttribute('visible', 'false');
+      document.querySelector('[position="0 2.1 -4.3"]').setAttribute('visible', 'false');
+      document.getElementById('quizQuestion').setAttribute('value', quiz.question);
+      document.getElementById('quizFeedback').setAttribute('value', '');
+      const root = document.getElementById('quizOptions');
+      root.innerHTML = '';
+      quiz.options.forEach((option, i) => {
+        const y = .35 - i * .48;
+        const b = document.createElement('a-plane');
+        b.setAttribute('position', `0 ${y} .02`);
+        b.setAttribute('width', '3.8');
+        b.setAttribute('height', '.36');
+        b.setAttribute('color', '#15546a');
+        b.classList.add('clickable');
+        b.dataset.answer = String(i);
+        root.appendChild(b);
+        makeText(root, option, `0 ${y - .07} .05`, 5.5, '#ffffff');
+      });
+    }
+
+    scene.addEventListener('click', (event) => {
+      const target = event.target;
+      if (!target) return;
+      if (target.dataset.lesson) openLesson(target.dataset.lesson);
+      if (target.dataset.action === 'back') backToHub();
+      if (target.dataset.answer !== undefined) {
+        const correct = Number(target.dataset.answer) === quiz.answer;
+        document.getElementById('quizFeedback').setAttribute(
+          'value',
+          correct ? quiz.explanation : 'Not quite. Try again: diversification helps spread exposure, but it does not remove every risk.'
+        );
+      }
+    });
+
+    // Add a quiz station in the hub.
+    const quizStation = document.createElement('a-entity');
+    quizStation.setAttribute('position', '0 1.65 4.1');
+    const quizBg = document.createElement('a-plane');
+    quizBg.setAttribute('width', '2.8');
+    quizBg.setAttribute('height', '1.25');
+    quizBg.setAttribute('color', '#5a3d70');
+    quizBg.classList.add('clickable');
+    quizBg.dataset.quiz = 'true';
+    quizStation.appendChild(quizBg);
+    makeText(quizStation, 'KNOWLEDGE CHECK', '0 .18 .03', 3.1, '#ffffff');
+    makeText(quizStation, 'Take a quick quiz', '0 -.18 .03', 2.8, '#eadcf7');
+    stationsRoot.appendChild(quizStation);
+    quizBg.addEventListener('click', openQuiz);
+
+    // Keyboard fallback for desktop users.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') backToHub();
+      if (e.key.toLowerCase() === 'q') openQuiz();
+    });
+
+    // Friendly compatibility message.
+    if (!navigator.xr) {
+      showNotice('WebXR is not detected in this browser. You can still explore in desktop mode; try a WebXR-compatible headset browser for VR.');
+    }
+  </script>
+</body>
+</html>
